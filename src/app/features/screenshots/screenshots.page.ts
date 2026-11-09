@@ -50,7 +50,6 @@ export class ScreenshotsPage {
   public readonly available = this.screenshots.available;
   public readonly items = this.screenshots.items;
   public readonly permission = this.screenshots.permission;
-  public readonly refreshing = this.screenshots.refreshing;
 
   constructor() {
     // A sweep on entry is what turns a shot taken while the app was closed
@@ -74,10 +73,6 @@ export class ScreenshotsPage {
 
   public async remove(item: ScreenshotItem): Promise<void> {
     await this.screenshots.remove(item);
-  }
-
-  public async refresh(): Promise<void> {
-    await this.screenshots.refresh();
   }
 
   public async allow(): Promise<void> {

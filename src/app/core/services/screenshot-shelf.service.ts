@@ -46,7 +46,6 @@ export class ScreenshotShelfService {
   public readonly permission = this._permission.asReadonly();
 
   private readonly _refreshing = signal(false);
-  public readonly refreshing = this._refreshing.asReadonly();
 
   /** Bumped when a shot is kept, so the app can confirm it with a toast. */
   private readonly _lastCapture = signal<number | null>(null);
