@@ -394,18 +394,6 @@ export class BookshelfPage {
     this.currentPath.update((p) => p.slice(0, -1));
   }
 
-  /** Rescan every added series. With nothing added yet, pick the first folder. */
-  public async scan(): Promise<void> {
-    if (this.fs.isAvailable() && this.series.series().length === 0) {
-      await this.addSeries();
-      return;
-    }
-    await this.scanner.scan();
-    this.preloadCovers();
-    // Rescanning the shelf is the natural moment to re-read the account too.
-    if (this.signedIn()) await this.remote.refresh();
-  }
-
   /** Pick a folder and add it as a series. */
   public async addSeries(): Promise<void> {
     try {
