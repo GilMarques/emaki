@@ -2,9 +2,6 @@
 include ':capacitor-android'
 project(':capacitor-android').projectDir = new File('../node_modules/@capacitor/android/capacitor')
 
-include ':openviewer-sync-endpoint'
-project(':openviewer-sync-endpoint').projectDir = new File('../native/sync-endpoint/android')
-
 include ':capacitor-app'
 project(':capacitor-app').projectDir = new File('../node_modules/@capacitor/app/android')
 
@@ -25,3 +22,9 @@ project(':openviewer-real-esrgan').projectDir = new File('../native/real-esrgan/
 
 include ':openviewer-saf-browser'
 project(':openviewer-saf-browser').projectDir = new File('../native/saf-browser/android')
+
+include ':openviewer-screenshot-watch'
+project(':openviewer-screenshot-watch').projectDir = new File('../native/screenshot-watch/android')
+
+include ':openviewer-sync-endpoint'
+project(':openviewer-sync-endpoint').projectDir = new File('../native/sync-endpoint/android')

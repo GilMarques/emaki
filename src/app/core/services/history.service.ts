@@ -2,6 +2,7 @@ import { Injectable, computed, signal } from '@angular/core';
 
 import type { Book } from '../models/book.model';
 import type { HistoryEntry } from '../models/history.model';
+import { SCREENSHOTS_BOOK_ID } from './screenshot-index';
 
 const STORAGE_KEY = 'openviewer:history:v1';
 
@@ -30,6 +31,10 @@ export class HistoryService {
 
   /** Record (or move to the top) the book at `pageIndex`. */
   public record(book: Book, pageIndex: number): void {
+    // The Screenshots shelf is a synthetic book that is not on the shelf, so a
+    // History row for it could only ever read "Not in library" — and the
+    // Screenshots page already lists the same shots.
+    if (book.id === SCREENSHOTS_BOOK_ID) return;
     const count = book.pages.length;
     const entry: HistoryEntry = {
       bookId: book.id,

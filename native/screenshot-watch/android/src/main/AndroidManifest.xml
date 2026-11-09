@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Reading the gallery is how a screenshot is found: Android has no
+         "screenshot taken" broadcast, so the plugin watches MediaStore images.
+         API 33+ uses the granular image permission; older releases fall back
+         to the shared-storage read grant. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+</manifest>

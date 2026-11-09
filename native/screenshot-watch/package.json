@@ -1,0 +1,19 @@
+{
+  "name": "@openviewer/screenshot-watch",
+  "version": "0.1.0",
+  "description": "Android screenshot watcher for Emaki: observes MediaStore images, enumerates shots taken since a timestamp, and copies them into app storage.",
+  "license": "MIT",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "keywords": [
+    "capacitor",
+    "plugin",
+    "native",
+    "android",
+    "screenshot",
+    "mediastore"
+  ]
+}

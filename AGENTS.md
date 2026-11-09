@@ -16,6 +16,7 @@ Guidance for AI coding agents and contributors working on this repo.
 - Archive support: CBZ / ZIP, CBR, 7Z, CBT / TAR
 - PDF / XPS / DJVU via plugin (later)
 - Bookshelf, favorites, bookmarks, recent files
+- Screenshots: shots taken on the phone are copied into app storage and listed on their own page (Android)
 - Network sources (later): SMB / CIFS, FTP, SFTP, FTPS, OPDS
 - Cloud sources (later): Google Drive, Dropbox, OneDrive
 - Page cache, slideshow, Chromecast (later)

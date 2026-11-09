@@ -22,6 +22,11 @@ export const APP_ROUTES: Routes = [
       import('./features/history/history.page').then((m) => m.HistoryPage),
   },
   {
+    path: 'screenshots',
+    loadComponent: () =>
+      import('./features/screenshots/screenshots.page').then((m) => m.ScreenshotsPage),
+  },
+  {
     path: 'provider',
     pathMatch: 'full',
     redirectTo: () => {

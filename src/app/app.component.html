@@ -46,6 +46,20 @@
               <ion-label>History</ion-label>
             </ion-item>
           </ion-menu-toggle>
+          @if (screenshotsAvailable) {
+            <ion-menu-toggle [autoHide]="false">
+              <ion-item
+                button
+                routerLink="/screenshots"
+                routerLinkActive="selected"
+                aria-label="Screenshots"
+                title="Screenshots"
+              >
+                <ion-icon aria-hidden="true" slot="start" name="images-outline"></ion-icon>
+                <ion-label>Screenshots</ion-label>
+              </ion-item>
+            </ion-menu-toggle>
+          }
           <ion-menu-toggle [autoHide]="false">
             <ion-item
               button
@@ -143,4 +157,14 @@
   @if (grainOpacity() > 0) {
     <div class="grain-overlay" [style.opacity]="grainOpacity()" aria-hidden="true"></div>
   }
+
+  <ion-toast
+    [isOpen]="lastScreenshot() !== null"
+    message="Screenshot kept in Emaki"
+    [duration]="2200"
+    swipeGesture="vertical"
+    position="bottom"
+    color="light"
+    (ionToastDidDismiss)="dismissScreenshotToast()"
+  ></ion-toast>
 </ion-app>

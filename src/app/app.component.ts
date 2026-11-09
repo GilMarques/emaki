@@ -24,6 +24,7 @@ import {
   IonSpinner,
   IonSplitPane,
   IonTitle,
+  IonToast,
   IonToolbar,
   MenuController,
 } from '@ionic/angular/standalone';
@@ -37,6 +38,7 @@ import { BookstoreService } from './core/services/bookstore.service';
 import { MagnifierStateService } from './core/services/magnifier-state.service';
 import { MenuStateService } from './core/services/menu-state.service';
 import { MegaAccountService } from './core/sync/mega-account.service';
+import { ScreenshotShelfService } from './core/services/screenshot-shelf.service';
 import { ViewerPage } from './features/viewer/viewer.page';
 
 @Component({
@@ -61,6 +63,7 @@ imports: [
     IonSpinner,
     IonSplitPane,
     IonTitle,
+    IonToast,
     IonToolbar,
     ViewerPage,
   ],
@@ -79,6 +82,14 @@ export class AppComponent {
 
   /** Docked sidebar state (shared with every page's menu button). */
   public readonly menu = inject(MenuStateService);
+
+  /**
+   * Keeping screenshots starts at launch: the native observer and the resume
+   * sweep both live here, not on the Screenshots page.
+   */
+  public readonly screenshots = inject(ScreenshotShelfService);
+  public readonly screenshotsAvailable = this.screenshots.available;
+  public readonly lastScreenshot = this.screenshots.lastCapture;
 
   /** Health of the MEGA connection, shown as the dot beside Sync. */
   public readonly syncHealth = this.account.health;
@@ -104,6 +115,11 @@ export class AppComponent {
   /** Menu icon for a task: sparkles for upscaling, the download glyph otherwise. */
   public taskIcon(task: TaskProgress): string {
     return task.kind === 'upscale' ? 'sparkles' : 'download-outline';
+  }
+
+  /** Dismiss the "screenshot kept" toast. */
+  public dismissScreenshotToast(): void {
+    this.screenshots.dismissCapture();
   }
 
   /** Compact status line under a task's title. */

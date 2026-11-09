@@ -1,0 +1,98 @@
+<ion-header>
+  <ion-toolbar class="shots-bar">
+    <ion-buttons slot="start">
+      <ov-menu-button></ov-menu-button>
+    </ion-buttons>
+
+    <ion-title class="shots-title">Screenshots</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  @if (!available) {
+    <div class="placeholder">
+      <ion-icon class="placeholder-icon" aria-hidden="true" name="images-outline"></ion-icon>
+      <h2>Android only</h2>
+      <p>
+        Emaki keeps the screenshots it sees on your phone. This build has no gallery to read
+        them from.
+      </p>
+    </div>
+  } @else if (permission() === 'unknown') {
+    <div class="status">
+      <ion-spinner name="dots"></ion-spinner>
+      <span>Checking access…</span>
+    </div>
+  } @else if (permission() === 'limited') {
+    <div class="placeholder">
+      <ion-icon class="placeholder-icon" aria-hidden="true" name="images-outline"></ion-icon>
+      <h2>Allow all photos</h2>
+      <p>
+        Emaki can only see the photos you selected, and a new screenshot is not one of them.
+        Allow access to all photos so it can spot the screenshots you take.
+      </p>
+      <div class="actions">
+        <ion-button (click)="allow()">Allow all photos</ion-button>
+        <ion-button fill="clear" (click)="openSettings()">Open settings</ion-button>
+      </div>
+    </div>
+  } @else if (permission() === 'denied') {
+    <div class="placeholder">
+      <ion-icon class="placeholder-icon" aria-hidden="true" name="images-outline"></ion-icon>
+      <h2>Keep your screenshots</h2>
+      <p>
+        Emaki can keep a copy of every screenshot you take, even after you delete it from the
+        gallery. To find them, it needs access to your photos.
+      </p>
+      <div class="actions">
+        <ion-button (click)="allow()">Allow photo access</ion-button>
+        <ion-button fill="clear" (click)="openSettings()">Open settings</ion-button>
+      </div>
+    </div>
+  } @else if (items().length === 0) {
+    <div class="placeholder">
+      <ion-icon class="placeholder-icon" aria-hidden="true" name="images-outline"></ion-icon>
+      <h2>{{ refreshing() ? 'Looking for screenshots…' : 'No screenshots yet' }}</h2>
+      <p>
+        Take a screenshot anywhere on your phone and it will be kept here — even after you
+        clear the gallery.
+      </p>
+      <div class="actions">
+        <ion-button fill="outline" [disabled]="refreshing()" (click)="refresh()">
+          Check again
+        </ion-button>
+      </div>
+    </div>
+  } @else {
+    <div class="grid">
+      @for (item of items(); track item.id) {
+        <div
+          class="shot"
+          role="button"
+          tabindex="0"
+          [attr.aria-label]="item.name"
+          (click)="open(item)"
+          (keyup.enter)="open(item)"
+        >
+          <div class="thumb">
+            <ov-cover
+              class="cover"
+              [src]="thumb(item)"
+              [alt]="item.name"
+              icon="image-outline"
+            ></ov-cover>
+            <button
+              type="button"
+              class="remove-btn"
+              (click)="$event.stopPropagation(); remove(item)"
+              (keyup.enter)="$event.stopPropagation()"
+              [attr.aria-label]="'Delete ' + item.name"
+            >
+              <ion-icon name="close"></ion-icon>
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</ion-content>

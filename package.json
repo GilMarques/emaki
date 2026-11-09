@@ -34,6 +34,7 @@
     "@ionic/angular": "^8.0.0",
     "@openviewer/real-esrgan": "file:native/real-esrgan",
     "@openviewer/saf-browser": "file:native/saf-browser",
+    "@openviewer/screenshot-watch": "file:native/screenshot-watch",
     "@openviewer/sync-endpoint": "file:native/sync-endpoint",
     "ionicons": "^7.0.0",
     "jsqr": "^1.4.0",

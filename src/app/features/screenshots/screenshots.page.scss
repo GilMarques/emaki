@@ -1,0 +1,134 @@
+:host {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Top bar: same compact, flat treatment as the library and history. */
+
+ion-toolbar.shots-bar {
+  --background: var(--ion-background-color);
+  --border-width: 0;
+  --min-height: 52px;
+  --padding-start: 2px;
+  --padding-end: 2px;
+}
+
+.shots-title {
+  padding: 0 6px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Shot wall: tall tiles, because a screenshot is a phone-shaped page. */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  padding: 8px 8px 12px;
+}
+
+.shot {
+  min-width: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active .thumb {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ion-color-primary);
+    outline-offset: 2px;
+    border-radius: 9px;
+  }
+}
+
+.thumb {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--ion-color-step-100, #ddd);
+  transition: transform 120ms ease;
+}
+
+.cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.remove-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+
+  ion-icon {
+    font-size: 16px;
+  }
+
+  &:active {
+    background: rgba(0, 0, 0, 0.75);
+  }
+}
+
+/* Checking / empty / permission states. */
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 64px 24px;
+  color: var(--ion-color-medium, #92949c);
+}
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 64px 24px;
+  text-align: center;
+  color: var(--ion-color-medium, #92949c);
+
+  .placeholder-icon {
+    margin-bottom: 12px;
+    font-size: 64px;
+    opacity: 0.7;
+  }
+
+  h2 {
+    margin: 0;
+    color: var(--ion-text-color);
+    font-weight: 600;
+  }
+
+  p {
+    max-width: 340px;
+    margin: 8px 0 0;
+    line-height: 1.4;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(280px, 100%);
+  margin-top: 14px;
+}

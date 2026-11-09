@@ -42,12 +42,16 @@ export class BookstoreService {
     return s.book !== null && s.currentIndex > 0;
   });
 
-  /** Open a book. Resets the current index to 0 and the zoom to 1. */
-  public openBook(book: Book): void {
+  /**
+   * Open a book, optionally at a page other than the first (the Screenshots
+   * shelf opens the tapped shot by index).
+   */
+  public openBook(book: Book, startAt = 0): void {
     this._zoom.set(1);
-    this.shelf.setProgress(book.id, 0);
-    this._state.set({ book, currentIndex: 0 });
-    this.history.record(book, 0);
+    const start = Math.max(0, Math.min(startAt, book.pages.length - 1));
+    this.shelf.setProgress(book.id, start);
+    this._state.set({ book, currentIndex: start });
+    this.history.record(book, start);
   }
 
   /**
