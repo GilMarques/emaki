@@ -4,6 +4,16 @@
       <ov-menu-button></ov-menu-button>
     </ion-buttons>
     <ion-title>{{ provider()?.label ?? 'Browse' }}</ion-title>
+    <ion-buttons slot="end">
+      <ion-button
+        (click)="cycleSort()"
+        [attr.aria-label]="sortLabel()"
+        [attr.title]="sortLabel()"
+        [color]="sort() === 'relevance' ? undefined : 'primary'"
+      >
+        <ion-icon slot="icon-only" [attr.src]="sortIcon()" aria-hidden="true"></ion-icon>
+      </ion-button>
+    </ion-buttons>
   </ion-toolbar>
   <ion-toolbar>
     <ion-searchbar
@@ -38,7 +48,7 @@
     </div>
   } @else {
     <ion-list lines="inset">
-      @for (manga of results(); track manga.id) {
+      @for (manga of visibleResults(); track manga.id) {
         <ion-item button (click)="onMangaClick(manga)">
           <ion-thumbnail slot="start">
             <ov-cover [src]="manga.coverUrl" [alt]="manga.title"></ov-cover>

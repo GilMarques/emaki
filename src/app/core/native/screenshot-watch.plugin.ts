@@ -48,6 +48,10 @@ interface ScreenshotWatchPlugin {
   start(): Promise<void>;
   stop(): Promise<void>;
   sweep(args: { since: number }): Promise<{ items: ScreenshotCandidate[] }>;
+  /** Periods when Emaki was visible; an open period ends at call time. */
+  getForegroundSpans(): Promise<{
+    spans: ReadonlyArray<{ readonly start: number; readonly end: number }>;
+  }>;
   copyToApp(args: {
     uri: string;
     mediaId: number;
@@ -56,6 +60,7 @@ interface ScreenshotWatchPlugin {
     takenAt: number;
   }): Promise<ScreenshotCopyResult>;
   remove(args: { path: string; thumbPath?: string }): Promise<void>;
+  clearAll(): Promise<void>;
   addListener(
     eventName: 'screenshot',
     listener: (item: ScreenshotCandidate) => void,

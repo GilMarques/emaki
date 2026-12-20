@@ -17,7 +17,7 @@ import { CoverComponent } from '../../shared/cover.component';
 import { MenuButtonComponent } from '../../shared/menu-button.component';
 
 /**
- * The Screenshots shelf: every shot Emaki kept, newest first.
+ * The Screenshots shelf: every in-app shot Emaki kept, newest first.
  *
  * Tapping a tile opens the whole shelf in the reader at that shot, so swiping
  * moves between screenshots. Deleting removes only Emaki's copy — the file in

@@ -3,7 +3,9 @@ package com.openviewer.screenshotwatch;
 import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentUris;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
@@ -30,6 +32,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -45,6 +50,11 @@ import java.util.Locale;
  * The bytes are copied natively (no base64 through the bridge) and a small
  * thumbnail is rendered, so listing a gallery of 4K shots never decodes full
  * pages in the WebView.
+ *
+ * MediaStore holds screenshots from every app, so the plugin also records
+ * when Emaki is in the foreground (start/stop spans, persisted for recent
+ * sessions) and exposes them via {@code getForegroundSpans}. The JS shelf uses
+ * those windows to keep only screenshots taken while Emaki was open.
  */
 @CapacitorPlugin(
         name = "ScreenshotWatch",
@@ -65,8 +75,124 @@ public class ScreenshotWatchPlugin extends Plugin {
     /** Feed overlap: MediaStore's DATE_ADDED is whole seconds. */
     private static final long SWEEP_OVERLAP_SECONDS = 15;
 
+    /** Persisted foreground spans, enough to match a sweep after a restart. */
+    private static final String PREFS_NAME = "emaki_screenshot_watch";
+    private static final String KEY_SPANS = "foreground_spans";
+    private static final long SPAN_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000;
+    private static final String SPAN_SEPARATOR = ";";
+    private static final String FIELD_SEPARATOR = ":";
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ContentObserver observer;
+    private final List<long[]> foregroundSpans = new ArrayList<>();
+    private boolean foregroundSpansLoaded = false;
+    private boolean foreground = false;
+    private long foregroundStart = 0L;
+
+    // ──────────────────────── Foreground windows ──────────────────────
+
+    @Override
+    protected void handleOnStart() {
+        super.handleOnStart();
+        synchronized (this) {
+            ensureSpansLoadedLocked();
+            if (!foreground) {
+                foreground = true;
+                foregroundStart = System.currentTimeMillis();
+            }
+        }
+    }
+
+    @Override
+    protected void handleOnStop() {
+        super.handleOnStop();
+        synchronized (this) {
+            ensureSpansLoadedLocked();
+            if (!foreground || foregroundStart <= 0L) {
+                foreground = false;
+                foregroundStart = 0L;
+                return;
+            }
+            long end = System.currentTimeMillis();
+            if (end >= foregroundStart) {
+                foregroundSpans.add(new long[] { foregroundStart, end });
+            }
+            foreground = false;
+            foregroundStart = 0L;
+            pruneSpansLocked(end - SPAN_MAX_AGE_MS);
+            persistSpansLocked();
+        }
+    }
+
+    /**
+     * Foreground spans in epoch millis. A span still open ends at "now" so a
+     * capture that just happened already sits inside it.
+     */
+    @PluginMethod
+    public void getForegroundSpans(PluginCall call) {
+        JSArray list = new JSArray();
+        synchronized (this) {
+            ensureSpansLoadedLocked();
+            long now = System.currentTimeMillis();
+            for (long[] span : foregroundSpans) {
+                list.put(spanObject(span[0], span[1]));
+            }
+            if (foreground && foregroundStart > 0L) {
+                list.put(spanObject(foregroundStart, Math.max(now, foregroundStart)));
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("spans", list);
+        call.resolve(ret);
+    }
+
+    private static JSObject spanObject(long start, long end) {
+        JSObject span = new JSObject();
+        span.put("start", start);
+        span.put("end", end);
+        return span;
+    }
+
+    private void ensureSpansLoadedLocked() {
+        if (foregroundSpansLoaded) return;
+        foregroundSpansLoaded = true;
+        String raw = prefs().getString(KEY_SPANS, "");
+        if (raw == null || raw.isEmpty()) return;
+        long cutoff = System.currentTimeMillis() - SPAN_MAX_AGE_MS;
+        for (String part : raw.split(SPAN_SEPARATOR)) {
+            String[] fields = part.split(FIELD_SEPARATOR);
+            if (fields.length != 2) continue;
+            try {
+                long start = Long.parseLong(fields[0]);
+                long end = Long.parseLong(fields[1]);
+                if (start > 0L && end >= start && end >= cutoff) {
+                    foregroundSpans.add(new long[] { start, end });
+                }
+            } catch (NumberFormatException ignored) {
+                // A corrupt entry only loses that window.
+            }
+        }
+    }
+
+    private void persistSpansLocked() {
+        StringBuilder raw = new StringBuilder();
+        for (long[] span : foregroundSpans) {
+            if (raw.length() > 0) raw.append(SPAN_SEPARATOR);
+            raw.append(span[0]).append(FIELD_SEPARATOR).append(span[1]);
+        }
+        prefs().edit().putString(KEY_SPANS, raw.toString()).apply();
+    }
+
+    private void pruneSpansLocked(long cutoff) {
+        Iterator<long[]> iterator = foregroundSpans.iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next()[1] < cutoff) iterator.remove();
+        }
+    }
+
+    private SharedPreferences prefs() {
+        return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
 
     // ─────────────────────────── Permissions ───────────────────────────
 
@@ -303,6 +429,20 @@ public class ScreenshotWatchPlugin extends Plugin {
         });
     }
 
+    /** Delete every stored copy, used once when the legacy all-gallery shelf is cleared. */
+    @PluginMethod
+    public void clearAll(PluginCall call) {
+        getBridge().execute(() -> {
+            try {
+                deleteTree(screenshotsDir());
+                call.resolve();
+            } catch (Exception e) {
+                Log.e(TAG, "clearAll failed", e);
+                call.reject("clear_failed", e.getMessage(), e);
+            }
+        });
+    }
+
     /** Delete the app's copy. The gallery original is never touched. */
     @PluginMethod
     public void remove(PluginCall call) {
@@ -522,6 +662,20 @@ public class ScreenshotWatchPlugin extends Plugin {
     private static String stripExtension(String fileName) {
         int dot = fileName.lastIndexOf('.');
         return dot > 0 ? fileName.substring(0, dot) : fileName;
+    }
+
+    /** Delete a file or directory tree under the plugin's private storage root. */
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) deleteTree(child);
+            }
+        }
+        if (!file.delete()) {
+            Log.w(TAG, "could not delete " + file);
+        }
     }
 
     /** Delete a file only if it sits under this plugin's storage root. */

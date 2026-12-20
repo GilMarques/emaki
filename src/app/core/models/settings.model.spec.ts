@@ -25,6 +25,7 @@ describe('transitionForMode', () => {
     expect(transitionForMode('paged')).toBe('page-curl');
     expect(transitionForMode('vertical-scroll')).toBe('slide-vertical');
     expect(transitionForMode('horizontal-scroll')).toBe('slide-horizontal');
+    expect(transitionForMode('stacked')).toBe('stacked');
   });
 });
 

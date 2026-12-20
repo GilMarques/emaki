@@ -112,8 +112,8 @@ JournalTransport exchange lines after a cursor
 ```
 
 - **LAN** (exists today) for bulk when both devices are home.
-- **Firestore** for the journal — reachable from a train, no port forwarding.
-- **MEGA account** for blobs: every device signs in and reads `Emaki/`.
+- **MEGA account** for everything off the LAN: every device signs in to the same account and reads
+  and writes the journal and book blobs under `Emaki/`. MEGA is the only sync provider.
 
 ### Roles as capabilities
 
@@ -121,45 +121,18 @@ Presets over capabilities, not device types: `library:source`, `enhance:on`, `ho
 `auto-pull:current-series`. The enhancement queue becomes a journal event — the PC enhances,
 publishes "enhanced available", the others pull.
 
-## Backend decisions
+## Backend decision
 
-**Journal → Firestore (Spark).** 1 GiB, 50K reads / 20K writes per day, no idle pause, offline queue
-and listeners built into the SDK. One document per device per sync (`{ seq, snapshot, tail[] }`),
-sealed with a group key so Google only ever sees ciphertext. Auth: one Firebase account the user
-owns, rules `request.auth.uid == uid`. No OAuth consent screen, no verification, no publishing step —
-that trap belongs to the Google Drive API, not Firebase.
+**MEGA is the default and only sync backend.** Every device signs in to the same account, and both
+the journal and book packs live under `Emaki/`. This is a deliberate standardisation: one code path,
+one place a book can come from, no link to paste or re-export. The cost is explicit — a device that
+can read the library can also publish to it, so the credential is write-capable everywhere. What is
+*not* shared is the password: only a session token from `storage.toJSON()` is kept, and MEGA can
+revoke it per device from the account's Security page.
 
-**Blobs → MEGA, one account on every device.** Every device signs in to the same account and reads
-and writes the same `Emaki/` folder. This is a deliberate standardisation: one code path, one place a
-book can come from, no link to paste or re-export. The cost is explicit — a device that can read the
-library can also publish to it, so the credential is write-capable everywhere. What is *not* shared is
-the password: only a session token from `storage.toJSON()` is kept, and MEGA can revoke it per device
-from the account's Security page.
-
-If the account is on a Pro plan, prefer **MEGA S4** (S3-compatible, included with Pro Lite/I/Flexi,
-€3.50/TB beyond 3 TB, 5× egress) — same adapter shape as R2, no unofficial client, no password on any
-device.
-
-Rejected, with reasons: Google Drive / OneDrive / Dropbox (OAuth app setup for a feature that
-download-first does not need), Supabase free (1 GB storage, **50 MB per file**, pauses after 7 days
-idle), Cloudflare R2 (best engineering, but another account; still the right fallback behind the S3
-adapter).
-
-**Appwrite — considered, not chosen.** Open source and self-hostable (Docker/Helm), and one platform
-for both planes, which is tempting. Cloud Free gives 500K DB reads + 250K writes per month, 250
-realtime connections, 2M realtime messages, 2 GB storage — plenty for a journal. What rules it out
-here:
-
-- **Free projects pause after one week of inactivity**, and freeze when a limit is hit. For a sync
-  backend that is the wrong failure mode: history silently stops travelling.
-- **50 MB file size limit** on Free (2 GB total), so it cannot hold packs either — a pack is
-  50–300 MB, and 2 GB is smaller than the library.
-- No offline-first SDK layer comparable to Firestore's, so the phone would still need its own queue.
-  (Neutral for us: Dexie is the source of truth regardless.)
-
-It becomes interesting only as a *self-hosted* replacement for Firestore, ideally pointed at
-S3-compatible storage (MEGA S4 or R2) for blobs — a tidy single stack, at the cost of running a
-server.
+This is personal-use software, so other backends are intentionally not built: no Firestore, S3/R2,
+Google Drive, OneDrive, Dropbox, Appwrite, or self-hosted server. MEGA is enough for the sync this
+app needs, and adding provider adapters is overkill.
 
 ## UI
 
@@ -180,7 +153,7 @@ server.
 3. **Download engine** — list → choose → fetch with progress → local store, on top of
    `BlobStore`. The `/sync` page grows a download action and an on-device marker.
 4. **Journal** — Dexie tables (`books`, `reading`, `devices`, `journal`, `cursors`), portable ids at
-   scan time, HLC merge, journal over Firestore.
+   scan time, HLC merge, and journal lines stored as small objects under `Emaki/journal/` on MEGA.
 5. **Three-device pass** — computer writes, laptop and phone read; resume prompt; verify the whole
    loop on real hardware.
 6. **Enhancement as a journal event** — "enhanced available" propagates without pushing books.
@@ -189,7 +162,8 @@ server.
 
 1. **Offline-first.** Books are downloaded in full, then read. Range support and streaming latency are
    not criteria for the blob backend.
-2. **Journal on Firestore; blobs on MEGA.** Two providers, each doing what it is good at.
+2. **MEGA for everything; it is the only provider.** Journal and blobs share one account and one
+   `Emaki/` folder. No Firestore or other backend adapters.
 3. **Every device signs in to MEGA.** One account, one `Emaki/` folder, no folder links. A device
    that can read the library can also publish to it — accepted for the sake of one code path.
 4. **Identity** — `bk:<hash>` for local scans, `dl:<provider>:<chapter>` for provider chapters; local
@@ -205,11 +179,8 @@ server.
 - Should a pack be deleted automatically once a book is finished, or only on request? (Needs a policy
   before the download engine ships.)
 - Does the laptop keep its own copy of the source files, or read from the computer over the LAN?
-- Is the MEGA account on a Pro plan (S4 available) or free (20 GB)?
-- Is there an always-on host worth self-hosting the journal on (Appwrite in Docker), instead of
-  trusting a cloud free tier not to pause?
 
 ## Explicitly deferred
 
-Streamed/range page reads, per-page position, S4/R2/Drive/OneDrive adapters, SMB/SFTP/OPDS, bookmarks,
-cloud-to-cloud migration, sharing outside the household.
+Streamed/range page reads, per-page position, S4/R2/Firestore/Drive/OneDrive adapters, SMB/SFTP/OPDS,
+bookmarks, cloud-to-cloud migration, sharing outside the household.

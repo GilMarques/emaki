@@ -83,6 +83,28 @@
         <div class="pages-title">{{ openBook()?.title }}</div>
         <div class="pages-progress-label">{{ progress() }}</div>
       </div>
+      <div
+        #pagesScroll
+        class="pages-scroll"
+        (pointerdown)="onPagesPointerDown($event)"
+        (pointermove)="onPagesPointerMove($event)"
+        (pointerup)="onPagesPointerUp($event)"
+        (pointercancel)="onPagesPointerUp($event)"
+      >
+        @for (page of pages(); track page.index; let i = $index) {
+          <button
+            type="button"
+            class="page-thumb"
+            [class.current]="i === currentIndex()"
+            [attr.data-index]="i"
+            (click)="onPageThumbClick(i, $event)"
+            [attr.aria-label]="'Page ' + (i + 1)"
+          >
+            <ov-page-thumb class="thumb-img" [page]="page" />
+            <span class="thumb-num">{{ i + 1 }}</span>
+          </button>
+        }
+      </div>
       <div class="pages-progress">
         <div class="progress-track">
           <div
@@ -90,20 +112,6 @@
             [style.width.%]="progressPercent()"
           ></div>
         </div>
-      </div>
-      <div class="pages-scroll">
-        @for (page of pages(); track page.index; let i = $index) {
-          <button
-            type="button"
-            class="page-thumb"
-            [class.current]="i === currentIndex()"
-            (click)="goToPage(i)"
-            [attr.aria-label]="'Page ' + (i + 1)"
-          >
-            <ov-cover class="thumb-img" [src]="page.url" [alt]="'Page ' + (i + 1)" icon="image-outline" />
-            <span class="thumb-num">{{ i + 1 }}</span>
-          </button>
-        }
       </div>
     </div>
   </div>

@@ -46,6 +46,11 @@ type PickerWindow = Window & {
   showDirectoryPicker?(options?: { mode?: 'read' | 'readwrite' }): Promise<FsDirectoryHandle>;
 };
 
+/** DataTransferItem with the Chromium drop-handle accessor. */
+type DropItem = DataTransferItem & {
+  getAsFileSystemHandle?: () => Promise<{ readonly kind: 'file' | 'directory' } | null>;
+};
+
 /** Where series handles are parked between sessions. */
 const HANDLE_DB = 'emaki-fs-access';
 const HANDLE_STORE = 'handles';
@@ -177,6 +182,40 @@ export class FileSystemAccessBrowser implements FileSystemBrowser {
       throw pickerFailure(error);
     }
 
+    return this.adoptHandle(handle);
+  }
+
+  /**
+   * Adopt directories dropped onto the library. Each dropped folder becomes a
+   * series, just like one picked through the directory dialog. Call this
+   * synchronously from the drop handler so the DataTransfer is still live.
+   */
+  async addDroppedDirectories(transfer: DataTransfer): Promise<readonly PickedDirectory[]> {
+    const pending: Promise<FsDirectoryHandle | null>[] = [];
+    const items = transfer.items ? Array.from(transfer.items) : [];
+    for (const item of items) {
+      if (item.kind !== 'file') continue;
+      const getter = (item as DropItem).getAsFileSystemHandle;
+      if (typeof getter !== 'function') continue;
+      pending.push(
+        getter
+          .call(item)
+          .then((handle) =>
+            handle?.kind === 'directory' ? (handle as unknown as FsDirectoryHandle) : null,
+          )
+          .catch(() => null),
+      );
+    }
+    const handles = await Promise.all(pending);
+    const adopted: PickedDirectory[] = [];
+    for (const handle of handles) {
+      if (handle !== null) adopted.push(await this.adoptHandle(handle));
+    }
+    return adopted;
+  }
+
+  /** Remember a granted folder handle, reusing its id if already on the shelf. */
+  private async adoptHandle(handle: FsDirectoryHandle): Promise<PickedDirectory> {
     const existing = await this.matchExisting(handle);
     if (existing !== null) return existing;
 

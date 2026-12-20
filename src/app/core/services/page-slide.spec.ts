@@ -1,6 +1,7 @@
 import {
   clampSlideOffset,
   slideColorProgress,
+  slideLayerOffsets,
   slideSettleOffset,
   slideShouldCommit,
   slideSign,
@@ -23,6 +24,21 @@ describe('clampSlideOffset', () => {
     expect(clampSlideOffset(-400, -1, 200)).toBe(-200);
     expect(clampSlideOffset(-10, 1, 200)).toBe(0);
     expect(clampSlideOffset(50, 1, 200)).toBe(50);
+  });
+});
+
+describe('slideLayerOffsets', () => {
+  it('moves both pages together in normal slides', () => {
+    expect(slideLayerOffsets('both', -50, -1, 200)).toEqual({ overlay: -50, canvas: 150 });
+  });
+
+  it('moves only the top card to next, leaving the next page at rest', () => {
+    expect(slideLayerOffsets('overlay', -50, -1, 200)).toEqual({ overlay: -50, canvas: null });
+  });
+
+  it('slides the previous page in over the stationary current page', () => {
+    expect(slideLayerOffsets('canvas', 50, 1, 200)).toEqual({ overlay: null, canvas: -150 });
+    expect(slideLayerOffsets('canvas', 200, 1, 200)).toEqual({ overlay: null, canvas: 0 });
   });
 });
 

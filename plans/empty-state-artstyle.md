@@ -82,8 +82,39 @@ Empty states keep illustration, copy, and action as separate elements. First
 consumer: Sync page when `devices().length === 0`
 (`src/app/features/sync/sync.page.html` + `.scss`).
 
+## UI icons
+
+Small interface glyphs follow the same ink: one subject, no text, no frame,
+monotone. They are authored as SVG from the start (not raster) because they
+have to scale to about 24px and take the button color.
+
+- One file per glyph in `src/assets/icons/<name>.svg`.
+- `viewBox="0 0 512 512"`, root class `ionicon`, strokes only.
+- Paths use `ionicon-fill-none` and `ionicon-stroke-width` so the line weight
+  matches the icons still coming from Ionic, and `currentColor` follows the
+  button (including the primary highlight).
+- No baked fills. Brand marks such as `mega.svg` are the exception.
+- Use them with `<ion-icon src="assets/icons/<name>.svg">`. A changing path
+  binds as `[attr.src]`, not `[src]`: Ionic reads the attribute when the icon
+  element starts. Named Ionic icons are loaded from unpkg, so a custom `name`
+  will not resolve.
+- Strokes can bow a few units. They should still read at toolbar size.
+
+First set, on the browse and chapter sort buttons:
+
+| Mode | File |
+| --- | --- |
+| Browse, provider order | `sort-relevance.svg` |
+| Browse, title A–Z | `sort-asc.svg` |
+| Browse, title Z–A | `sort-desc.svg` |
+| Chapters, newest first | `sort-newest.svg` |
+| Chapters, oldest first | `sort-oldest.svg` |
+
+The rest of the Ionic icons stay until each one is redrawn into this set.
+
 ## Changelog
 
+- **2026-11-07** — UI icons: stroke SVGs in `src/assets/icons`, first set is the sort modes.
 - **2026-11-05** — No history: closed blank book with a bookmark ribbon.
 - **2026-11-05** — Empty folder: open blank folder, same monotone sketch as no-devices.
 - **2026-11-03** — Soft 3D clay rejected. Switched to Evernote-like hand-drawn

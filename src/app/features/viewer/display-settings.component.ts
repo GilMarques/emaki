@@ -36,6 +36,7 @@ const VIEWER_MODE_OPTIONS: readonly Option<ViewerMode>[] = [
   { value: 'paged', label: 'Page mode' },
   { value: 'vertical-scroll', label: 'Vertical scroll' },
   { value: 'horizontal-scroll', label: 'Horizontal scroll' },
+  { value: 'stacked', label: 'Stacked' },
 ];
 
 const ORIENTATION_OPTIONS: readonly Option<ScreenOrientation>[] = [
@@ -233,7 +234,7 @@ export class DisplaySettingsComponent {
 
   public onViewerModeChange(event: CustomEvent<{ value: ViewerMode | undefined }>): void {
     const v = event.detail.value;
-    if (v === 'paged' || v === 'vertical-scroll' || v === 'horizontal-scroll') {
+    if (v === 'paged' || v === 'vertical-scroll' || v === 'horizontal-scroll' || v === 'stacked') {
       this.settings.setViewerMode(v);
     }
   }

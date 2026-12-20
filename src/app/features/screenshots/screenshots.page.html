@@ -14,7 +14,7 @@
       <ion-icon class="placeholder-icon" aria-hidden="true" name="images-outline"></ion-icon>
       <h2>Android only</h2>
       <p>
-        Emaki keeps the screenshots it sees on your phone. This build has no gallery to read
+        Emaki keeps screenshots taken while it is open, but this build has no gallery to read
         them from.
       </p>
     </div>
@@ -29,7 +29,7 @@
       <h2>Allow all photos</h2>
       <p>
         Emaki can only see the photos you selected, and a new screenshot is not one of them.
-        Allow access to all photos so it can spot the screenshots you take.
+        Allow access to all photos so Emaki can spot screenshots taken while it is open.
       </p>
       <div class="actions">
         <ion-button (click)="allow()">Allow all photos</ion-button>
@@ -39,10 +39,10 @@
   } @else if (permission() === 'denied') {
     <div class="placeholder">
       <ion-icon class="placeholder-icon" aria-hidden="true" name="images-outline"></ion-icon>
-      <h2>Keep your screenshots</h2>
+      <h2>Keep your in-app screenshots</h2>
       <p>
-        Emaki can keep a copy of every screenshot you take, even after you delete it from the
-        gallery. To find them, it needs access to your photos.
+        Emaki can keep a copy of screenshots you take while it is open, even after you delete
+        them from the gallery. To find them, it needs access to your photos.
       </p>
       <div class="actions">
         <ion-button (click)="allow()">Allow photo access</ion-button>
@@ -53,6 +53,7 @@
     <div class="placeholder">
       <ion-icon class="placeholder-icon" aria-hidden="true" name="images-outline"></ion-icon>
       <h2>No screenshots yet</h2>
+      <p>Take a screenshot while Emaki is open and it will appear here.</p>
     </div>
   } @else {
     <div class="grid">

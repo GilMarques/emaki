@@ -9,3 +9,13 @@ npm install
 npm start      # dev server at http://localhost:4200
 npm run build  # production build → www/
 ```
+
+## GitHub Pages
+
+Pushing to `master` deploys the static build via `.github/workflows/deploy-pages.yml`.
+The workflow builds with the repository's Pages base path, copies `index.html`
+to `404.html` so client-side routes survive refreshes, and publishes `www/`.
+
+Provider browsing needs an external CORS proxy on Pages: `window.__EMAKI_PROXY__`
+must point to one, because the development proxy at `127.0.0.1:4300` is not
+deployed.

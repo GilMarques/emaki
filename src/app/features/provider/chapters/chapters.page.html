@@ -5,6 +5,14 @@
     </ion-buttons>
     <ion-title>{{ manga()?.title ?? 'Chapters' }}</ion-title>
     <ion-buttons slot="end">
+      <ion-button
+        (click)="cycleSort()"
+        [attr.aria-label]="sortLabel()"
+        [attr.title]="sortLabel()"
+        [color]="filtersActive() ? 'primary' : undefined"
+      >
+        <ion-icon slot="icon-only" [attr.src]="sortIcon()" aria-hidden="true"></ion-icon>
+      </ion-button>
       <ion-button (click)="downloadAll()" [disabled]="loading() || downloadingAll() || allDownloaded()">
         <ion-icon slot="start" name="download"></ion-icon>
         Download all
@@ -25,6 +33,10 @@
   } @else if (chapters().length === 0) {
     <div class="center-status">
       <ion-text color="medium">No chapters found</ion-text>
+    </div>
+  } @else if (sortedChapters().length === 0) {
+    <div class="center-status">
+      <ion-text color="medium">No chapters in this language</ion-text>
     </div>
   } @else {
     <ion-list lines="inset">

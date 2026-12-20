@@ -1,6 +1,22 @@
 :host {
+  position: relative;
   display: flex;
   flex-direction: column;
+}
+
+/* Folder drop target: shown while files are dragged over the library. */
+.drop-overlay {
+  position: absolute; inset: 0; z-index: 40;
+  display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.32); pointer-events: none;
+}
+.drop-card {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 22px 26px;
+  border: 2px dashed var(--ion-color-primary); border-radius: 16px;
+  background: var(--ion-background-color); color: var(--ion-text-color);
+  ion-icon { font-size: 34px; color: var(--ion-color-primary); }
+  span { font-size: 0.82rem; opacity: 0.7; }
 }
 
 /* Top bar: compact, flat, title on the left with the up button beside it. */

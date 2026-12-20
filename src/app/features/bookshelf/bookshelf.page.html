@@ -75,7 +75,7 @@
     <div class="placeholder">
       <h2>No library yet</h2>
       @if (showFiles()) {
-        <p>Add a series by choosing its folder.</p>
+        <p>Drop folders here, or add a series by choosing its folder.</p>
       } @else {
         <p>Adding a series needs a browser that can open folders (Chrome or Edge).</p>
       }
@@ -87,7 +87,7 @@
         <p>Nothing here matches “{{ query().trim() }}”.</p>
       } @else if (!canGoUp() && showFiles()) {
         <h2>No series yet</h2>
-        <p>Add a series by choosing its folder.</p>
+        <p>Drop folders here, or add a series by choosing its folder.</p>
         <ion-button (click)="addSeries()">
           <ion-icon slot="start" name="folder-open-outline"></ion-icon>
           Add series
@@ -111,7 +111,7 @@
           class="tile"
           role="button"
           tabindex="0"
-          [attr.aria-label]="child.name + ' — ' + metaFor(child)"
+          [attr.aria-label]="metaFor(child) ? child.name + ' — ' + metaFor(child) : child.name"
           (click)="onTileClick(child)"
           (keyup.enter)="onTileClick(child)"
         >
@@ -160,7 +160,9 @@
 
           <div class="label">
             <span class="name">{{ child.name }}</span>
-            <span class="meta">{{ metaFor(child) }}</span>
+            @if (metaFor(child); as meta) {
+              <span class="meta">{{ meta }}</span>
+            }
           </div>
 
           @if (progressFor(child) !== null) {
@@ -267,3 +269,21 @@
     color="light"
     (ionToastDidDismiss)="toastMessage.set(null)"
   ></ion-toast>
+
+  @if (dropActive() && canDrop()) {
+    <div class="drop-overlay" aria-hidden="true">
+      <div class="drop-card">
+        <ion-icon
+          [name]="signedIn() ? 'cloud-upload-outline' : 'folder-open-outline'"
+        ></ion-icon>
+        <strong>Drop folders to add to Library</strong>
+        <span>
+          @if (signedIn()) {
+            New books are uploaded to MEGA automatically.
+          } @else {
+            Sign in to Sync to publish them to MEGA.
+          }
+        </span>
+      </div>
+    </div>
+  }

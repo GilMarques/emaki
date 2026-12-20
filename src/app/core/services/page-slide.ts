@@ -11,6 +11,27 @@ export function slideSign(
   return (direction === 'next') === !mirrored ? -1 : 1;
 }
 
+/** Which layer follows the finger during a slide. */
+export type SlideMoving = 'both' | 'overlay' | 'canvas';
+
+/**
+ * Translate offsets for the two slide layers. `null` means the layer stays at
+ * rest (0) — stacked mode moves one card at a time while the other waits.
+ */
+export function slideLayerOffsets(
+  moving: SlideMoving,
+  offset: number,
+  sign: 1 | -1,
+  distance: number,
+): { overlay: number | null; canvas: number | null } {
+  if (moving === 'overlay') return { overlay: offset, canvas: null };
+  if (moving === 'canvas') {
+    return { overlay: null, canvas: offset - sign * distance };
+  }
+  const incoming = offset - sign * distance;
+  return { overlay: offset, canvas: incoming };
+}
+
 /** Keep the drag on the commit side of rest, and within one viewport. */
 export function clampSlideOffset(delta: number, sign: 1 | -1, distance: number): number {
   if (distance <= 0) return 0;

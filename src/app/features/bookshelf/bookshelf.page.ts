@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  HostListener,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   IonAlert,
   IonButton,
@@ -24,7 +32,11 @@ import { CoverComponent } from '../../shared/cover.component';
 import { MenuButtonComponent } from '../../shared/menu-button.component';
 import type { FsFolder } from '../../core/native/library-scanner.port';
 import type { Book } from '../../core/models/book.model';
-import { FILE_SYSTEM_BROWSER, type FileSystemBrowser } from '../../core/native/file-system-browser.port';
+import {
+  FILE_SYSTEM_BROWSER,
+  type FileSystemBrowser,
+  type PickedDirectory,
+} from '../../core/native/file-system-browser.port';
 import { BookstoreService } from '../../core/services/bookstore.service';
 import { FilePageService } from '../../core/services/file-page.service';
 import { LibrarySeriesService } from '../../core/services/library-series.service';
@@ -74,6 +86,7 @@ const DERIVATIVE_SIZE_RATIO = 2;
   styleUrls: ['./bookshelf.page.scss'],
 })
 export class BookshelfPage {
+  private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly scanner = inject(ScannerService);
   private readonly bookshelf = inject(BookstoreService);
   private readonly shelf = inject(ShelfService);
@@ -119,6 +132,14 @@ export class BookshelfPage {
 
   /** The folder-pick entry point only appears when a fs backend is present. */
   public readonly showFiles = computed(() => this.fs.isAvailable());
+
+  /** Folders can be dropped only where the backend can adopt directory handles. */
+  public readonly canDrop = computed(
+    () => this.showFiles() && typeof this.fs.addDroppedDirectories === 'function',
+  );
+
+  /** True while folders are being dragged over the library page. */
+  public readonly dropActive = signal(false);
 
   /** A series tile at the library root can be taken off the shelf. */
   public canRemove(folder: FsFolder): boolean {
@@ -325,7 +346,7 @@ export class BookshelfPage {
     return undefined;
   }
 
-  /** Caption under a tile's name: page count for a book, book count for a series. */
+  /** Caption under a tile's name. A book has none; a series shows how many books it holds. */
   public metaFor(folder: FsFolder): string {
     const stat = this.stats().get(folder.id);
     if (stat === undefined || stat.books === 0) {
@@ -334,9 +355,7 @@ export class BookshelfPage {
     if (!folder.isBook) {
       return `${stat.books} book${stat.books === 1 ? '' : 's'}`;
     }
-    const pages = `${stat.pages} page${stat.pages === 1 ? '' : 's'}`;
-    const progress = this.progressFor(folder);
-    return progress === null ? pages : `${pages} · ${Math.round(progress * 100)}%`;
+    return '';
   }
 
   /** Toggle the search field; closing it clears the query. */
@@ -392,6 +411,113 @@ export class BookshelfPage {
   /** Navigate up one level to the parent folder. */
   public goUp(): void {
     this.currentPath.update((p) => p.slice(0, -1));
+  }
+
+  /**
+   * Import folders dropped from the OS as new series, then auto-publish the
+   * newly scanned books when signed in to MEGA.
+   */
+  private async importDropped(transfer: DataTransfer): Promise<void> {
+    const addDropped = this.fs.addDroppedDirectories;
+    if (addDropped === undefined) return;
+
+    let picked: readonly PickedDirectory[];
+    try {
+      picked = await addDropped.call(this.fs, transfer);
+    } catch (caught) {
+      this.toastMessage.set(messageOf(caught));
+      return;
+    }
+    if (picked.length === 0) {
+      this.toastMessage.set('Drop folders to add them as series.');
+      return;
+    }
+
+    const known = new Set(this.series.series().map((entry) => entry.path));
+    const fresh = picked.filter((entry) => !known.has(entry.path));
+    if (fresh.length === 0) {
+      this.toastMessage.set('Those folders are already in your Library.');
+      return;
+    }
+
+    const before = new Set(this.shelf.books().map((book) => book.id));
+    try {
+      for (const entry of fresh) this.series.add(entry);
+      await this.scanner.discover();
+      await this.scanner.scan();
+      this.preloadCovers();
+    } catch (caught) {
+      this.toastMessage.set(messageOf(caught));
+      return;
+    }
+
+    const added = this.shelf.books().filter((book) => !before.has(book.id));
+    if (added.length === 0) {
+      this.toastMessage.set('Added to Library, but no books were found in that folder.');
+      return;
+    }
+
+    if (!this.signedIn()) {
+      this.toastMessage.set(
+        `Added ${bookCount(added.length)} to Library. Sign in to Sync to publish to MEGA.`,
+      );
+      return;
+    }
+
+    if (this.publishing()) {
+      this.toastMessage.set(
+        `Added ${bookCount(added.length)} to Library. Wait for the current upload, then publish.`,
+      );
+      return;
+    }
+
+    try {
+      await this.publisher.publish(added, await this.account.store());
+      const failed = this.publisher.error();
+      const done = this.publisher.published();
+      this.toastMessage.set(failed ?? `Added and published ${bookCount(done)} to MEGA.`);
+      if (failed === null) await this.remote.refresh();
+    } catch (caught) {
+      this.toastMessage.set(messageOf(caught));
+    }
+  }
+
+  private isFileDrag(event: DragEvent): boolean {
+    const types = event.dataTransfer?.types;
+    return types !== undefined && Array.from(types).includes('Files');
+  }
+
+  private canAcceptDrop(event: DragEvent): boolean {
+    return this.canDrop() && this.isFileDrag(event);
+  }
+
+  @HostListener('dragenter', ['$event'])
+  public onDragEnter(event: DragEvent): void {
+    if (!this.canAcceptDrop(event)) return;
+    event.preventDefault();
+    this.dropActive.set(true);
+  }
+
+  @HostListener('dragover', ['$event'])
+  public onDragOver(event: DragEvent): void {
+    if (!this.canAcceptDrop(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer !== null) event.dataTransfer.dropEffect = 'copy';
+  }
+
+  @HostListener('dragleave', ['$event'])
+  public onDragLeave(event: DragEvent): void {
+    const next = event.relatedTarget;
+    if (next instanceof Node && this.hostRef.nativeElement.contains(next)) return;
+    this.dropActive.set(false);
+  }
+
+  @HostListener('drop', ['$event'])
+  public onDrop(event: DragEvent): void {
+    if (!this.canAcceptDrop(event)) return;
+    event.preventDefault();
+    this.dropActive.set(false);
+    if (event.dataTransfer !== null) void this.importDropped(event.dataTransfer);
   }
 
   /** Pick a folder and add it as a series. */
@@ -550,6 +676,15 @@ export class BookshelfPage {
     walk(node);
     return out;
   }
+}
+
+/** "1 book" / "3 books". */
+function bookCount(count: number): string {
+  return `${count} book${count === 1 ? '' : 's'}`;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** Human-readable byte size (e.g. "12.4 MB"). */

@@ -26,6 +26,8 @@ import { SettingsService } from '../../core/services/settings.service';
 import { CoverComponent } from '../../shared/cover.component';
 import { BookSpreadComponent } from './book-spread.component';
 import { MagnifierComponent, placedPageRect } from './magnifier.component';
+import { PageThumbComponent } from './page-thumb.component';
+import { PageThumbnailService } from './page-thumbnail.service';
 
 type GestureAxis = 'horizontal' | 'vertical';
 
@@ -52,7 +54,7 @@ interface PanExtents {
   selector: 'ov-viewer',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonContent, IonButton, IonIcon, BookSpreadComponent, MagnifierComponent, CoverComponent],
+  imports: [IonContent, IonButton, IonIcon, BookSpreadComponent, MagnifierComponent, CoverComponent, PageThumbComponent],
   templateUrl: './viewer.page.html',
   styleUrls: ['./viewer.page.scss'],
   host: {
@@ -67,6 +69,7 @@ export class ViewerPage {
     private readonly shelf = inject(ShelfService);
     private readonly scan = inject(ScanEnhancementService);
     private readonly filePages = inject(FilePageService);
+    private readonly thumbs = inject(PageThumbnailService);
     private readonly keepAwake = inject(KeepAwakeService);
 
   /** Open book, or null. Bound to the spread component. */
@@ -96,7 +99,7 @@ export class ViewerPage {
   private readonly slideAxis = computed<'horizontal' | 'vertical' | null>(() => {
     const transition = this.pageTransition();
     if (transition === 'slide-vertical') return 'vertical';
-    if (transition === 'slide-horizontal') return 'horizontal';
+    if (transition === 'slide-horizontal' || transition === 'stacked') return 'horizontal';
     return null;
   });
 
@@ -129,6 +132,18 @@ export class ViewerPage {
 
   /** Whether the pages menu (title + page thumbnails) is open. */
   public readonly pagesOpen = signal(false);
+  private readonly pagesScroll = viewChild<ElementRef<HTMLElement>>('pagesScroll');
+  /** Mouse/pen drag of the thumbnail strip. Touch uses native pan-x. */
+  private pagesDrag: {
+    pointerId: number;
+    startX: number;
+    scrollLeft: number;
+    moved: boolean;
+    samples: { t: number; x: number }[];
+  } | null = null;
+  /** A drag must not also activate the thumbnail that was pressed. */
+  private suppressThumbClick = false;
+  private pagesFlingFrame = 0;
 
   /** All pages of the open book, in order. */
   public readonly pages = computed<readonly Page[]>(() => this.openBook()?.pages ?? []);
@@ -380,6 +395,32 @@ export class ViewerPage {
       if (keep) this.keepAwake.enable();
       else this.keepAwake.disable();
     });
+
+    // Thumbnails belong to the open book. A different book must not keep the
+    // previous chapter's JPEGs, and must not show them under the new pages.
+    let thumbBookId: string | null = null;
+    effect(() => {
+      const id = this.openBook()?.id ?? null;
+      if (id === thumbBookId) return;
+      thumbBookId = id;
+      this.thumbs.release();
+    });
+
+    // A vertical wheel has no horizontal scroll on this strip. Map it onto
+    // scrollLeft. The listener is non-passive so the page behind does not move.
+    effect((onCleanup) => {
+      const el = this.pagesScroll()?.nativeElement;
+      if (el === undefined) return;
+      const onWheel = (event: WheelEvent): void => {
+        if (el.scrollWidth <= el.clientWidth + 1) return;
+        const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        if (delta === 0) return;
+        el.scrollLeft += delta;
+        event.preventDefault();
+      };
+      el.addEventListener('wheel', onWheel, { passive: false });
+      onCleanup(() => el.removeEventListener('wheel', onWheel));
+    });
   }
 
   /** Open the pages menu (title + thumbnails). */
@@ -387,16 +428,115 @@ export class ViewerPage {
     this.pagesOpen.set(true);
   }
 
-  /** Close the pages menu. */
+  /** Close the pages menu and drop the thumbnail cache. */
   public closePagesMenu(): void {
+    this.stopPagesFling();
     this.pagesOpen.set(false);
+    this.thumbs.release();
   }
 
   /** Jump to a page from the pages menu. */
   public goToPage(index: number): void {
-    this.pagesOpen.set(false);
+    this.closePagesMenu();
     this.bookstore.goTo(index);
     this.flip.turnToPage(index);
+  }
+
+  /** Mouse and pen drag the thumbnail strip. Touch keeps the browser's pan. */
+  public onPagesPointerDown(event: PointerEvent): void {
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    const el = event.currentTarget;
+    if (!(el instanceof HTMLElement)) return;
+    this.stopPagesFling();
+    this.pagesDrag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      scrollLeft: el.scrollLeft,
+      moved: false,
+      samples: [{ t: event.timeStamp, x: event.clientX }],
+    };
+  }
+
+  public onPagesPointerMove(event: PointerEvent): void {
+    const drag = this.pagesDrag;
+    if (drag === null || event.pointerId !== drag.pointerId) return;
+    const el = event.currentTarget;
+    if (!(el instanceof HTMLElement)) return;
+    const dx = event.clientX - drag.startX;
+    drag.samples.push({ t: event.timeStamp, x: event.clientX });
+    if (drag.samples.length > 8) drag.samples.shift();
+    if (!drag.moved) {
+      if (Math.abs(dx) < 6) return;
+      drag.moved = true;
+      el.classList.add('is-dragging');
+      // Capture only once it is a drag. Capturing on press retargets the
+      // click to this strip, so a thumbnail tap never reaches its button.
+      el.setPointerCapture(event.pointerId);
+    }
+    el.scrollLeft = drag.scrollLeft - dx;
+  }
+
+  public onPagesPointerUp(event: PointerEvent): void {
+    const drag = this.pagesDrag;
+    if (drag === null || event.pointerId !== drag.pointerId) return;
+    const el = event.currentTarget;
+    if (el instanceof HTMLElement) {
+      el.classList.remove('is-dragging');
+      if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
+    }
+    this.pagesDrag = null;
+    if (!(el instanceof HTMLElement)) return;
+    // Pointer capture is not held for a tap, but a drag's click can still land
+    // on the thumbnail. Swallow that click, then forget the flag.
+    this.suppressThumbClick = true;
+    setTimeout(() => {
+      this.suppressThumbClick = false;
+    }, 0);
+    if (drag.moved) {
+      this.flingPages(el, pagesReleaseVelocity(drag.samples));
+      return;
+    }
+    const thumb = event.target instanceof Element ? event.target.closest('.page-thumb') : null;
+    const index = Number(thumb?.getAttribute('data-index'));
+    if (Number.isInteger(index)) this.goToPage(index);
+  }
+
+  public onPageThumbClick(index: number, event: Event): void {
+    if (this.suppressThumbClick) {
+      this.suppressThumbClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    this.goToPage(index);
+  }
+
+  /** Coast the strip after a drag. `velocity` is scroll px per millisecond. */
+  private flingPages(el: HTMLElement, velocity: number): void {
+    this.stopPagesFling();
+    if (Math.abs(velocity) < 0.05) return;
+    let last = performance.now();
+    const step = (now: number): void => {
+      const dt = Math.min(34, now - last);
+      last = now;
+      el.scrollLeft += velocity * dt;
+      velocity *= Math.exp(-dt / 280);
+      const max = el.scrollWidth - el.clientWidth;
+      const stopped = Math.abs(velocity) < 0.02;
+      const atEnd = (velocity < 0 && el.scrollLeft <= 0) || (velocity > 0 && el.scrollLeft >= max - 0.5);
+      if (stopped || atEnd) {
+        this.pagesFlingFrame = 0;
+        return;
+      }
+      this.pagesFlingFrame = requestAnimationFrame(step);
+    };
+    this.pagesFlingFrame = requestAnimationFrame(step);
+  }
+
+  private stopPagesFling(): void {
+    if (this.pagesFlingFrame === 0) return;
+    cancelAnimationFrame(this.pagesFlingFrame);
+    this.pagesFlingFrame = 0;
   }
 
   // ──────────── Book-boundary slide transition ────────────
@@ -1373,6 +1513,26 @@ export class ViewerPage {
       this.magnifierState.endGesture();
     }
   }
+}
+
+/** Scroll px/ms from the last moments of a drag. Pointer moving right scrolls left. */
+function pagesReleaseVelocity(samples: readonly { t: number; x: number }[]): number {
+  const last = samples[samples.length - 1];
+  if (last === undefined) return 0;
+  let origin = samples[0];
+  for (let i = samples.length - 1; i >= 0; i--) {
+    const sample = samples[i];
+    if (sample === undefined) continue;
+    if (last.t - sample.t >= 50) {
+      origin = sample;
+      break;
+    }
+    origin = sample;
+  }
+  if (origin === undefined) return 0;
+  const dt = last.t - origin.t;
+  if (dt < 16) return 0;
+  return -(last.x - origin.x) / dt;
 }
 
 function clamp(value: number, min: number, max: number): number {

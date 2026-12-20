@@ -10,6 +10,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ViewDidEnter } from '@ionic/angular';
 import {
+  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
@@ -34,6 +35,21 @@ import { ProviderBrowseService } from '../../../core/connectors/provider-browse.
 import { CoverComponent } from '../../../shared/cover.component';
 import { MenuButtonComponent } from '../../../shared/menu-button.component';
 
+const BROWSE_SORTS = ['relevance', 'title-asc', 'title-desc'] as const;
+type BrowseSort = (typeof BROWSE_SORTS)[number];
+
+const BROWSE_SORT_LABEL: Record<BrowseSort, string> = {
+  relevance: 'Relevance',
+  'title-asc': 'Title A–Z',
+  'title-desc': 'Title Z–A',
+};
+
+const BROWSE_SORT_ICON: Record<BrowseSort, string> = {
+  relevance: 'assets/icons/sort-relevance.svg',
+  'title-asc': 'assets/icons/sort-asc.svg',
+  'title-desc': 'assets/icons/sort-desc.svg',
+};
+
 /**
  * Browse a provider's catalogue: searchbar + results list.
  *
@@ -47,6 +63,7 @@ import { MenuButtonComponent } from '../../../shared/menu-button.component';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    IonButton,
     IonButtons,
     IonContent,
     IonHeader,
@@ -86,6 +103,20 @@ export class ProviderBrowsePage implements ViewDidEnter {
 
   public readonly loading = signal(false);
   public readonly results = signal<readonly Manga[]>([]);
+  /** How the current result list is ordered. Relevance keeps the provider's order. */
+  public readonly sort = signal<BrowseSort>('relevance');
+  public readonly sortLabel = computed(() => BROWSE_SORT_LABEL[this.sort()]);
+  public readonly sortIcon = computed(() => BROWSE_SORT_ICON[this.sort()]);
+
+  /** Results in the selected order. */
+  public readonly visibleResults = computed(() => {
+    const list = [...this.results()];
+    const sort = this.sort();
+    if (sort === 'relevance') return list;
+    list.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }));
+    if (sort === 'title-desc') list.reverse();
+    return list;
+  });
   /** Live text in the searchbar (not submitted yet). */
   public readonly query = signal('');
   /** Last submitted term — used by pull-to-refresh to re-run the search. */
@@ -94,6 +125,13 @@ export class ProviderBrowsePage implements ViewDidEnter {
   public readonly hasSearched = signal(false);
   /** Toast message, or null when hidden. */
   public readonly toastMessage = signal<string | null>(null);
+
+  /** Relevance, then A–Z, then Z–A, then back to relevance. */
+  public cycleSort(): void {
+    const index = BROWSE_SORTS.indexOf(this.sort());
+    const next = BROWSE_SORTS[(index + 1) % BROWSE_SORTS.length] ?? 'relevance';
+    this.sort.set(next);
+  }
 
   public onInput(event: Event): void {
     this.query.set((event.target as HTMLIonSearchbarElement).value ?? '');
@@ -112,6 +150,7 @@ export class ProviderBrowsePage implements ViewDidEnter {
       this.browse.selectProvider(id);
       if (!changed) return;
       this.results.set([]);
+      this.sort.set('relevance');
       this.query.set('');
       this.lastQuery = '';
       this.hasSearched.set(false);

@@ -18,9 +18,11 @@ import {
   SLIDE_PULLBACK_PX,
   clampSlideOffset,
   slideColorProgress,
+  slideLayerOffsets,
   slideSettleOffset,
   slideShouldCommit,
   slideSign,
+  type SlideMoving,
 } from './page-slide';
 import { ScanEnhancementService } from './scan-enhancement.service';
 
@@ -49,6 +51,10 @@ type UserSlide = {
   readonly originIndex: number;
   readonly originRendered: number;
   readonly targetRendered: number;
+  /** Stacked mode moves one card; regular slides move both pages together. */
+  readonly moving: SlideMoving;
+  /** Inline z-index the canvas had before a stacked previous-page drag. */
+  readonly canvasZIndex: string;
   offset: number;
   peak: number;
   /** Offset captured when the finger lifts, so the settle can blend from there. */
@@ -195,6 +201,9 @@ export class BookFlipService {
   /** Fit used when this mount placed each bitmap inside its leaf. */
   private mountZoom: ZoomMode = 'fit-screen';
 
+  /** Transition this mount was created with; drives slide geometry. */
+  private mountTransition: PageTransition = 'page-curl';
+
   /** Natural size of each rendered bitmap, parallel to the loaded page urls. */
   private renderedNaturals: readonly NaturalSize[] = [];
 
@@ -260,6 +269,7 @@ export class BookFlipService {
   ): void {
     this.unmount();
     this.host = host;
+    this.mountTransition = transition;
     this.logicalUrls = pageUrls;
     const interactiveCurl = transition === 'page-curl';
     this.resetHost(host);
@@ -413,6 +423,7 @@ export class BookFlipService {
     }
     this.instance = null;
     this.host = null;
+    this.mountTransition = 'page-curl';
     this._mounted.set(false);
   }
 
@@ -499,6 +510,10 @@ export class BookFlipService {
    * off the host while the live (already-updated) canvas slides in from the
    * opposite edge. Both layers share one easing so the hand-off is seamless.
    *
+   * Stacked mode behaves like a deck of cards: going next peels the current
+   * page off a stationary next page; going prev slides the previous page in
+   * over the stationary current page.
+   *
    * `rtl` mirrors the travel direction so a swap to the next page always comes
    * from the reading-forward edge.
    */
@@ -557,12 +572,6 @@ export class BookFlipService {
     });
     host.appendChild(overlay);
 
-    const originRendered = instance.getCurrentPageIndex();
-    // Hold the bookshelf on the outgoing page. The blend below paints the
-    // letterbox; publishing the index now would snap the color to the destination.
-    this.suppressSync = true;
-    this.turnToPage(index);
-
     // Next page comes from the left (LTR) or from above. RTL mirrors horizontal only.
     const sign = slideSign(direction, axis, rtl);
     const shift = (value: number): string =>
@@ -573,21 +582,58 @@ export class BookFlipService {
       duration: 300,
       easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
     };
+    const moving: SlideMoving =
+      this.mountTransition === 'stacked'
+        ? direction === 'next'
+          ? 'overlay'
+          : 'canvas'
+        : 'both';
+    const canvasZIndex = element.style.zIndex;
 
-    const outAnimation = overlay.animate(
-      [{ transform: shift(0) }, { transform: shift(sign * distance) }],
-      options,
-    );
-    const inAnimation = element.animate(
-      [{ transform: shift(-sign * distance) }, { transform: shift(0) }],
-      options,
-    );
+    const originRendered = instance.getCurrentPageIndex();
+    // Hold the bookshelf on the outgoing page. The blend below paints the
+    // letterbox; publishing the index now would snap the color to the destination.
+    this.suppressSync = true;
+    if (moving === 'canvas') {
+      element.style.zIndex = '1001';
+      element.style.transform = shift(-sign * distance);
+    }
+    this.turnToPage(index);
+
+    let outAnimation: Animation | null = null;
+    let inAnimation: Animation | null = null;
+    if (moving === 'both') {
+      outAnimation = overlay.animate(
+        [{ transform: shift(0) }, { transform: shift(sign * distance) }],
+        options,
+      );
+      inAnimation = element.animate(
+        [{ transform: shift(-sign * distance) }, { transform: shift(0) }],
+        options,
+      );
+    } else if (moving === 'overlay') {
+      // Next: only the top card leaves; the next page is already in place.
+      element.style.transform = '';
+      outAnimation = overlay.animate(
+        [{ transform: shift(0) }, { transform: shift(sign * distance) }],
+        options,
+      );
+    } else {
+      // Prev: the previous page slides in over the stationary current page.
+      inAnimation = element.animate(
+        [{ transform: shift(-sign * distance) }, { transform: shift(0) }],
+        options,
+      );
+    }
+    const progressAnimation = outAnimation ?? inAnimation;
 
     const finish = (): void => {
       this.zone.run(() => {
         overlay.remove();
-        inAnimation.cancel();
-        outAnimation.cancel();
+        outAnimation?.cancel();
+        inAnimation?.cancel();
+        element.style.transform = '';
+        element.style.zIndex = canvasZIndex;
         this.slideCleanup = null;
         this.suppressSync = false;
         this.stopSlideSurround(target);
@@ -599,11 +645,14 @@ export class BookFlipService {
     this.slideCleanup = finish;
     this._turning.set(true);
     this.trackSlideSurround(originRendered, target, () => {
-      const eased = outAnimation.effect?.getComputedTiming().progress;
+      const eased = progressAnimation?.effect?.getComputedTiming().progress;
       return typeof eased === 'number' ? eased : 0;
     });
 
-    void Promise.all([outAnimation.finished, inAnimation.finished])
+    const finished = [outAnimation, inAnimation]
+      .filter((animation): animation is Animation => animation !== null)
+      .map((animation) => animation.finished);
+    void Promise.all(finished)
       .catch(() => undefined)
       .then(() => {
         if (this.slideCleanup === finish) finish();
@@ -650,10 +699,18 @@ export class BookFlipService {
     host.appendChild(overlay);
 
     const sign = slideSign(direction, axis, rtl);
+    const moving: SlideMoving =
+      this.mountTransition === 'stacked'
+        ? direction === 'next'
+          ? 'overlay'
+          : 'canvas'
+        : 'both';
+    const canvasZIndex = element.style.zIndex;
     const originIndex = this._currentIndex();
     const originRendered = instance.getCurrentPageIndex();
     const targetRendered = this.renderedIndexByLogicalIndex[target] ?? target;
     this.suppressSync = true;
+    if (moving === 'canvas') element.style.zIndex = '1001';
     this.turnToPage(target);
     const slide: UserSlide = {
       overlay,
@@ -664,6 +721,8 @@ export class BookFlipService {
       originIndex,
       originRendered,
       targetRendered,
+      moving,
+      canvasZIndex,
       offset: 0,
       peak: 0,
       releaseOffset: 0,
@@ -785,9 +844,18 @@ export class BookFlipService {
   }
 
   private applyUserSlide(slide: UserSlide): void {
-    const incoming = slide.offset - slide.sign * slide.distanceHost;
-    slide.overlay.style.transform = this.slideTransform(slide, slide.offset);
-    slide.canvas.style.transform = this.slideTransform(slide, incoming);
+    const offsets = slideLayerOffsets(
+      slide.moving,
+      slide.offset,
+      slide.sign,
+      slide.distanceHost,
+    );
+    // Stacked next: the top card seeks the finger; the next page waits at rest.
+    // Stacked prev: the previous page slides in over the current one, which waits.
+    slide.overlay.style.transform =
+      offsets.overlay === null ? '' : this.slideTransform(slide, offsets.overlay);
+    slide.canvas.style.transform =
+      offsets.canvas === null ? '' : this.slideTransform(slide, offsets.canvas);
   }
 
   /** Glide the rest of the way, then publish the new page or restore the old one. */
@@ -805,23 +873,55 @@ export class BookFlipService {
       easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
       fill: 'forwards',
     };
-    const overlayAnim = slide.overlay.animate(
-      [
-        { transform: this.slideTransform(slide, slide.offset) },
-        { transform: this.slideTransform(slide, to) },
-      ],
-      options,
-    );
-    const canvasAnim = slide.canvas.animate(
-      [
-        { transform: this.slideTransform(slide, slide.offset - slide.sign * slide.distanceHost) },
-        { transform: this.slideTransform(slide, to - slide.sign * slide.distanceHost) },
-      ],
-      options,
-    );
-    slide.animations = [overlayAnim, canvasAnim];
+    let animations: Animation[];
+    if (slide.moving === 'overlay') {
+      animations = [
+        slide.overlay.animate(
+          [
+            { transform: this.slideTransform(slide, slide.offset) },
+            { transform: this.slideTransform(slide, to) },
+          ],
+          options,
+        ),
+      ];
+    } else if (slide.moving === 'canvas') {
+      animations = [
+        slide.canvas.animate(
+          [
+            {
+              transform: this.slideTransform(
+                slide,
+                slide.offset - slide.sign * slide.distanceHost,
+              ),
+            },
+            {
+              transform: this.slideTransform(slide, to - slide.sign * slide.distanceHost),
+            },
+          ],
+          options,
+        ),
+      ];
+    } else {
+      animations = [
+        slide.overlay.animate(
+          [
+            { transform: this.slideTransform(slide, slide.offset) },
+            { transform: this.slideTransform(slide, to) },
+          ],
+          options,
+        ),
+        slide.canvas.animate(
+          [
+            { transform: this.slideTransform(slide, slide.offset - slide.sign * slide.distanceHost) },
+            { transform: this.slideTransform(slide, to - slide.sign * slide.distanceHost) },
+          ],
+          options,
+        ),
+      ];
+    }
+    slide.animations = animations;
 
-    void Promise.all([overlayAnim.finished, canvasAnim.finished])
+    void Promise.all(animations.map((animation) => animation.finished))
       .catch(() => undefined)
       .then(() => {
         if (this.userSlide !== slide) return;
@@ -845,6 +945,7 @@ export class BookFlipService {
       try {
         slide.overlay.remove();
         slide.canvas.style.transform = '';
+        slide.canvas.style.zIndex = slide.canvasZIndex;
         this.suppressSync = false;
         if (commit) {
           const rendered = this.instance?.getCurrentPageIndex();
@@ -865,6 +966,7 @@ export class BookFlipService {
     for (const animation of slide.animations) animation.cancel();
     slide.overlay.remove();
     slide.canvas.style.transform = '';
+    slide.canvas.style.zIndex = slide.canvasZIndex;
     this.suppressSync = false;
     this.stopSlideSurround(null);
     this._turning.set(false);

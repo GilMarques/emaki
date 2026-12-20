@@ -1,7 +1,9 @@
 import {
   dropItem,
+  isTakenInApp,
   mergeItems,
   parseManifest,
+  type ForegroundSpan,
   type ScreenshotItem,
 } from './screenshot-index';
 
@@ -62,6 +64,30 @@ describe('mergeItems', () => {
 
     expect(merged.map((i) => i.id)).toEqual(['3', '2', '1']);
     expect(merged.find((i) => i.id === '1')?.path).toBe('/new.png');
+  });
+});
+
+describe('isTakenInApp', () => {
+  const spans: readonly ForegroundSpan[] = [
+    { start: 10_000, end: 20_000 },
+    { start: 50_000, end: 60_000 },
+  ];
+
+  it('keeps a screenshot captured while Emaki was in the foreground', () => {
+    expect(isTakenInApp(15_000, spans)).toBeTrue();
+  });
+
+  it('drops a screenshot captured in another app between foreground spans', () => {
+    expect(isTakenInApp(35_000, spans)).toBeFalse();
+  });
+
+  it('drops a screenshot captured after Emaki left the foreground', () => {
+    expect(isTakenInApp(20_001, spans)).toBeFalse();
+  });
+
+  it('allows DATE_ADDED second rounding just before a span starts', () => {
+    expect(isTakenInApp(9_500, spans)).toBeTrue();
+    expect(isTakenInApp(8_999, spans)).toBeFalse();
   });
 });
 

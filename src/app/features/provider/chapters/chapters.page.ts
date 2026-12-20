@@ -26,6 +26,19 @@ import type { Chapter } from '../../../core/connectors/connector.model';
 import { ProviderBrowseService } from '../../../core/connectors/provider-browse.service';
 import { DownloadService } from '../../../core/services/download.service';
 
+const CHAPTER_SORTS = ['newest', 'oldest'] as const;
+type ChapterSort = (typeof CHAPTER_SORTS)[number];
+
+const CHAPTER_SORT_LABEL: Record<ChapterSort, string> = {
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+};
+
+const CHAPTER_SORT_ICON: Record<ChapterSort, string> = {
+  newest: 'assets/icons/sort-newest.svg',
+  oldest: 'assets/icons/sort-oldest.svg',
+};
+
 /**
  * Chapter list for a selected manga. Tapping a chapter adds it to the
  * download queue; a header button queues every chapter at once. Rendered
@@ -71,15 +84,53 @@ export class ProviderChaptersPage {
   public readonly loading = signal(true);
   public readonly error = signal<string | null>(null);
   public readonly chapters = signal<readonly Chapter[]>([]);
+  /** Newest is the provider list reversed. Oldest keeps the provider's order. */
+  public readonly sort = signal<ChapterSort>('newest');
+  /** `null` shows every language. */
+  public readonly language = signal<string | null>(null);
 
-  /** Chapters ordered newest-first for easy access to the latest release. */
-  public readonly sortedChapters = computed(() => [...this.chapters()].reverse());
+  /** Languages actually present on this manga, when a chapter names one. */
+  public readonly languages = computed(() => {
+    const found = new Set<string>();
+    for (const chapter of this.chapters()) {
+      const language = chapter.language?.trim();
+      if (language) found.add(language);
+    }
+    return [...found].sort();
+  });
 
-  /** True when every listed chapter is already downloaded (or queued). */
+  /** Current mode, shown on the header button. */
+  public readonly sortIcon = computed(() => CHAPTER_SORT_ICON[this.sort()]);
+
+  public readonly sortLabel = computed(() => {
+    const language = this.language();
+    const order = CHAPTER_SORT_LABEL[this.sort()];
+    return language === null ? order : `${order} · ${language.toUpperCase()}`;
+  });
+
+  public readonly filtersActive = computed(() => this.sort() !== 'newest' || this.language() !== null);
+
+  /** Chapters matching the language filter, still in provider order. */
+  private readonly filteredChapters = computed(() => {
+    const language = this.language();
+    const chapters = this.chapters();
+    if (language === null) return chapters;
+    return chapters.filter((chapter) => chapter.language === language);
+  });
+
+  /** Filtered chapters in the selected order. */
+  public readonly sortedChapters = computed(() => {
+    const list = [...this.filteredChapters()];
+    if (this.sort() === 'newest') list.reverse();
+    return list;
+  });
+
+  /** True when every visible chapter is already downloaded (or queued). */
   public readonly allDownloaded = computed(() => {
     const providerId = this.provider()?.id;
-    if (!providerId || this.chapters().length === 0) return false;
-    return this.chapters().every((c) => this.downloads.isDownloaded(providerId, c.id));
+    const chapters = this.filteredChapters();
+    if (!providerId || chapters.length === 0) return false;
+    return chapters.every((c) => this.downloads.isDownloaded(providerId, c.id));
   });
 
   constructor() {
@@ -105,14 +156,35 @@ export class ProviderChaptersPage {
     this.downloads.enqueue(provider, chapter, manga.title, `${manga.title} — ${chapter.title}`);
   }
 
-  /** Queue every chapter for download. */
+  /**
+   * Step through the modes that used to live in the dialog: newest, then
+   * oldest. When more than one language is present, each language (after
+   * "all") gets the same pair before wrapping back.
+   */
+  public cycleSort(): void {
+    const languages = this.languages();
+    const slots: (string | null)[] = languages.length > 1 ? [null, ...languages] : [null];
+    const sortIndex = CHAPTER_SORTS.indexOf(this.sort());
+    const slotIndex = Math.max(0, slots.indexOf(this.language()));
+    const step = slotIndex * CHAPTER_SORTS.length + sortIndex + 1;
+    const wrapped = step % (slots.length * CHAPTER_SORTS.length);
+    this.language.set(slots[Math.floor(wrapped / CHAPTER_SORTS.length)] ?? null);
+    this.sort.set(CHAPTER_SORTS[wrapped % CHAPTER_SORTS.length] ?? 'newest');
+  }
+
+  /** Queue every visible chapter for download. */
   public async downloadAll(): Promise<void> {
     const provider = this.provider();
     const manga = this.manga();
     if (!provider || !manga) return;
     this.downloadingAll.set(true);
     try {
-      this.downloads.enqueueMany(provider, this.chapters(), manga.title, (c) => `${manga.title} — ${c.title}`);
+      this.downloads.enqueueMany(
+        provider,
+        this.filteredChapters(),
+        manga.title,
+        (c) => `${manga.title} — ${c.title}`,
+      );
     } finally {
       this.downloadingAll.set(false);
     }

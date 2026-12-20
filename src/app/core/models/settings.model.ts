@@ -44,17 +44,23 @@ export function normalizePageLayout(value: unknown): PageLayout | null {
 
 export type InterfaceTheme = 'auto' | 'light' | 'dark';
 
-export type ViewerMode = 'paged' | 'vertical-scroll' | 'horizontal-scroll';
+export type ViewerMode = 'paged' | 'vertical-scroll' | 'horizontal-scroll' | 'stacked';
 
-export type PageTransition = 'page-curl' | 'slide-horizontal' | 'slide-vertical';
+export type PageTransition =
+  | 'page-curl'
+  | 'slide-horizontal'
+  | 'slide-vertical'
+  | 'stacked';
 
-/** Page mode curls, vertical scroll slides up and down, horizontal scroll slides sideways. */
+/** Page mode curls, vertical scroll slides up and down, horizontal scroll slides sideways, stacked peels cards. */
 export function transitionForMode(mode: ViewerMode): PageTransition {
   switch (mode) {
     case 'vertical-scroll':
       return 'slide-vertical';
     case 'horizontal-scroll':
       return 'slide-horizontal';
+    case 'stacked':
+      return 'stacked';
     case 'paged':
       return 'page-curl';
   }

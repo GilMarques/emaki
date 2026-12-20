@@ -9,14 +9,14 @@ Guidance for AI coding agents and contributors working on this repo.
 ## Features (planned)
 
 - Local file browsing with Android 11+ scoped storage (SAF)
-- Image viewer: paginated, vertical scroll (webtoon), horizontal scroll
+- Image viewer: paginated, vertical scroll (webtoon), horizontal scroll, stacked (deck of cards)
 - Smooth pinch / pan / fling with 60fps target
 - LTR / RTL reading, brightness / contrast / gamma, white-border crop
 - EPUB rendering
 - Archive support: CBZ / ZIP, CBR, 7Z, CBT / TAR
 - PDF / XPS / DJVU via plugin (later)
 - Bookshelf, favorites, bookmarks, recent files
-- Screenshots: shots taken on the phone are copied into app storage and listed on their own page (Android)
+- Screenshots: shots taken while Emaki is open are copied into app storage and listed on their own page (Android)
 - Network sources (later): SMB / CIFS, FTP, SFTP, FTPS, OPDS
 - Cloud sources (later): Google Drive, Dropbox, OneDrive
 - Page cache, slideshow, Chromecast (later)

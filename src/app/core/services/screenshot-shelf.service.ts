@@ -11,11 +11,14 @@ import {
   type ScreenshotCopyResult,
 } from '../native/screenshot-watch.plugin';
 import {
+  LEGACY_SCREENSHOT_STORAGE_KEY,
   SCREENSHOTS_BOOK_ID,
   SCREENSHOT_STORAGE_KEY,
   dropItem,
+  isTakenInApp,
   mergeItems,
   parseManifest,
+  type ForegroundSpan,
   type ScreenshotItem,
   type ScreenshotManifest,
 } from './screenshot-index';
@@ -23,13 +26,14 @@ import {
 export type ScreenshotPermission = 'unknown' | 'granted' | 'limited' | 'denied';
 
 /**
- * Keeps a copy of every screenshot taken on the phone.
+ * Keeps a copy of screenshots taken while Emaki is in the foreground.
  *
  * Two sources feed it, both from the native plugin: the live observer while
  * the app is alive, and a MediaStore sweep whenever the app returns to the
- * foreground (which is also the only source when the process was killed
- * while a shot was taken). Both can report the same shot, so entries are
- * deduplicated by MediaStore id.
+ * foreground (in case the observer missed a shot). Both can report the same
+ * shot, so entries are deduplicated by MediaStore id. Each candidate is kept
+ * only if its capture time falls inside a native foreground window; shots
+ * taken in other apps are ignored.
  *
  * The copies live in app-private storage, so deleting the gallery original
  * does not remove them; deleting from this shelf does not touch the gallery.
@@ -167,6 +171,7 @@ export class ScreenshotShelfService {
   // ─────────────────────────────── Internals ───────────────────────────────
 
   private async bootstrap(): Promise<void> {
+    await this.purgeLegacyShelf();
     this.wireListeners();
     try {
       const access = await ScreenshotWatch.checkAccess();
@@ -179,6 +184,20 @@ export class ScreenshotShelfService {
     }
   }
 
+  /**
+   * v1 kept every phone screenshot, so its copies cannot be told apart from
+   * in-app shots. Clear those files and the old manifest once; v2 starts empty.
+   */
+  private async purgeLegacyShelf(): Promise<void> {
+    try {
+      if (localStorage.getItem(LEGACY_SCREENSHOT_STORAGE_KEY) === null) return;
+      await ScreenshotWatch.clearAll();
+      localStorage.removeItem(LEGACY_SCREENSHOT_STORAGE_KEY);
+    } catch (error) {
+      console.warn('[screenshots] could not clear the legacy shelf', error);
+    }
+  }
+
   private wireListeners(): void {
     if (this.wired) return;
     this.wired = true;
@@ -187,8 +206,9 @@ export class ScreenshotShelfService {
       this.enqueue([item]);
     }).catch((error) => console.warn('[screenshots] listener failed', error));
 
-    // A shot taken while the app was backgrounded only shows up in MediaStore;
-    // the observer may have been asleep or the process gone.
+    // On resume, re-check the gallery in case the observer missed an in-app
+    // shot while the process was paused. Foreground filtering drops shots from
+    // other apps.
     App.addListener('appStateChange', ({ isActive }) => {
       if (isActive) void this.refresh();
     }).catch((error) => console.warn('[screenshots] resume hook failed', error));
@@ -205,9 +225,18 @@ export class ScreenshotShelfService {
     if (candidates.length === 0) return;
     this.queue = this.queue
       .then(async () => {
-        for (const candidate of candidates) await this.keep(candidate);
+        const spans = await this.foregroundSpans();
+        for (const candidate of candidates) {
+          if (!isTakenInApp(candidate.takenAt, spans)) continue;
+          await this.keep(candidate);
+        }
       })
       .catch((error) => console.warn('[screenshots] copy queue failed', error));
+  }
+
+  private async foregroundSpans(): Promise<readonly ForegroundSpan[]> {
+    const { spans } = await ScreenshotWatch.getForegroundSpans();
+    return spans;
   }
 
   private async keep(candidate: ScreenshotCandidate): Promise<void> {

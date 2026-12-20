@@ -39,6 +39,12 @@ export interface FileSystemBrowser {
   isAvailable(): boolean;
   pickDirectory(): Promise<PickedDirectory | null>;
   /**
+   * Adopt folders dropped from the OS. Desktop browsers (File System Access
+   * API) return one entry per dropped directory; backends that cannot turn a
+   * drop into directory handles omit this.
+   */
+  addDroppedDirectories?(transfer: DataTransfer): Promise<readonly PickedDirectory[]>;
+  /**
    * Adopt the single folder remembered by the previous library, if the
    * backend still has its handle. Returns null when there is nothing to adopt.
    */

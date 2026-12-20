@@ -1,9 +1,10 @@
 /**
  * The screenshot shelf's persisted index.
  *
- * Kept free of Capacitor and Angular so the merge rules can be unit-tested:
- * the interesting behaviour is deduplication (the live observer and the
- * resume sweep both report the same shot) and ordering, not the plugin calls.
+ * Kept free of Capacitor and Angular so the merge and foreground rules can be
+ * unit-tested: the interesting behaviour is deduplication (the live observer
+ * and the resume sweep both report the same shot), ordering, and keeping only
+ * shots captured while Emaki was in the foreground.
  */
 
 /** The app's copy of one screenshot, as stored in the index. */
@@ -31,7 +32,31 @@ export interface ScreenshotManifest {
   readonly lastSweepAt: number;
 }
 
-export const SCREENSHOT_STORAGE_KEY = 'emaki:screenshots:v1';
+/** A period when Emaki was open and visible, in epoch millis. */
+export interface ForegroundSpan {
+  readonly start: number;
+  readonly end: number;
+}
+
+export const SCREENSHOT_STORAGE_KEY = 'emaki:screenshots:v2';
+/** v1 kept every gallery screenshot; v2 clears it once and only keeps in-app shots. */
+export const LEGACY_SCREENSHOT_STORAGE_KEY = 'emaki:screenshots:v1';
+
+/** DATE_ADDED is stored in whole seconds, so its fallback timestamp can round
+ *  down by almost a second below when Emaki actually entered the foreground. */
+const FOREGROUND_START_TOLERANCE_MS = 1_000;
+
+/** True when the shot's capture time falls inside Emaki's foreground window. */
+export function isTakenInApp(
+  takenAt: number,
+  spans: readonly ForegroundSpan[],
+): boolean {
+  return spans.some(
+    (span) =>
+      takenAt >= span.start - FOREGROUND_START_TOLERANCE_MS &&
+      takenAt <= span.end,
+  );
+}
 
 /** Synthetic book id used to open the shots in the reader. */
 export const SCREENSHOTS_BOOK_ID = '__screenshots__';

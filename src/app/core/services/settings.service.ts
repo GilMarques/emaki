@@ -184,7 +184,7 @@ export class SettingsService {
       ),
       pageLayout: normalizePageLayout(d['pageLayout']) ?? fallback.display.pageLayout,
       interfaceTheme: this.pickEnum(d['interfaceTheme'], ['auto', 'light', 'dark'], fallback.display.interfaceTheme),
-      viewerMode: this.pickEnum(d['viewerMode'], ['paged', 'vertical-scroll', 'horizontal-scroll'], fallback.display.viewerMode),
+      viewerMode: this.pickEnum(d['viewerMode'], ['paged', 'vertical-scroll', 'horizontal-scroll', 'stacked'], fallback.display.viewerMode),
       zoom: normalizeZoom(d['zoom']) ?? fallback.display.zoom,
       magnifierZoom: this.pickNumber(d['magnifierZoom'], MAGNIFIER_BOUNDS.min, MAGNIFIER_BOUNDS.max, fallback.display.magnifierZoom),
       keepAwake: typeof d['keepAwake'] === 'boolean' ? d['keepAwake'] : fallback.display.keepAwake,
